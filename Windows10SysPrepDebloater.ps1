@@ -36,8 +36,6 @@ Function Begin-SysPrep {
         #>
  } 
 
-#Creates a PSDrive to be able to access the 'HKCR' tree
-New-PSDrive -Name HKCR -PSProvider Registry -Root HKEY_CLASSES_ROOT
 Function Start-Debloat {
     
     param([switch]$Debloat)
@@ -287,6 +285,9 @@ If ($SysPrep) {
 }
 
 If ($Debloat) {
+    if (!(Get-PSDrive -Name HKCR -ErrorAction SilentlyContinue)) {
+        New-PSDrive -Name HKCR -PSProvider Registry -Root HKEY_CLASSES_ROOT -ErrorAction Stop | Out-Null
+    }
     Write-Output "Removing bloatware apps."
     Start-Debloat
     Write-Output "Removing leftover bloatware registry keys."

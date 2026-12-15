@@ -1,4 +1,19 @@
-# Shared safety and stability functions for Windows 10 Debloater scripts.
+# Shared safety and stability functions for Windows Debloater Revamped.
+
+Function ConvertTo-AppListPattern {
+    Param([string[]]$Entries)
+
+    $Patterns = foreach ($Entry in $Entries) {
+        if ([string]::IsNullOrWhiteSpace($Entry)) { continue }
+        # Older custom lists may contain the built-in wildcard and escaped .NET entries.
+        $Name = $Entry.Trim().Trim('*')
+        if ($Name -eq '\.NET') { $Name = '.NET' }
+        if ($Name) { [regex]::Escape($Name) }
+    }
+
+    if (!$Patterns) { return '(?!)' }
+    return ($Patterns -join '|')
+}
 
 Function Check-OSVersion {
     Write-Host "Checking OS Version..."
@@ -13,6 +28,11 @@ Function Check-OSVersion {
     Write-Host "OS Version: $($OS.Caption) - Check passed."
 }
 
+Function Test-LegacyStartMenu {
+    $OS = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    return ($OS.ProductType -eq 1 -and $OS.Caption -match 'Windows 10' -and [int]$OS.BuildNumber -lt 22000)
+}
+
 Function Enable-SystemProtection {
     $Drive = "$env:SystemDrive\"
     $Answer = Read-Host "Enable System Protection on $Drive before creating a restore point? (Y/N)"
@@ -23,7 +43,7 @@ Function Enable-SystemProtection {
 
 Function Create-RestorePoint {
     Param(
-        [string]$Description = "Before Windows 10 Debloat"
+        [string]$Description = "Before Windows Debloater Revamped"
     )
     
     Write-Host "Attempting to create a System Restore Point: '$Description'..."
@@ -49,7 +69,7 @@ Function Create-RestorePoint {
 }
 
 Function Run-SafetyChecks {
-    Param([string]$Description = 'Before Windows 10 Debloat')
+    Param([string]$Description = 'Before Windows Debloater Revamped')
     If (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]'Administrator')) {
         throw 'Run this script from Windows PowerShell as Administrator.'
     }

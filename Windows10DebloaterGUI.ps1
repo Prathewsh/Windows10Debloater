@@ -97,11 +97,12 @@ $global:Bloatware = @(
     "Sway"                                              # Issue 77
     "Dolby"                                             # Issue 78
 
-    #Modern bloatware (added in newer Windows 10 builds)
+    #Bundled apps on newer Windows releases
     "Clipchamp.Clipchamp"
     "Microsoft.Todos"
     "Microsoft.PowerAutomateDesktop"
     "MicrosoftTeams"
+    "Microsoft.Copilot"
     "Microsoft.549981C3F5F10"                           # Cortana standalone app
     "Disney.37853FC22B2CE"
     "SpotifyAB.SpotifyMusic"
@@ -151,9 +152,11 @@ $global:WhiteListedApps = @(
 )
 
 #NonRemovable Apps that were getting attempted and the system would reject the uninstall, speeds up debloat and prevents 'initializing' overlay when removing apps
-$NonRemovables = Get-AppxPackage -AllUsers | Where-Object { $_.NonRemovable -eq $true } | ForEach { $_.Name }
-$NonRemovables += Get-AppxPackage | Where-Object { $_.NonRemovable -eq $true } | ForEach { $_.Name }
-$NonRemovables += Get-AppxProvisionedPackage -Online | Where-Object { $_.NonRemovable -eq $true } | ForEach { $_.DisplayName }
+$NonRemovables = @(
+    Get-AppxPackage -AllUsers | Where-Object { $_.NonRemovable } | ForEach-Object { $_.Name }
+    Get-AppxPackage | Where-Object { $_.NonRemovable } | ForEach-Object { $_.Name }
+    Get-AppxProvisionedPackage -Online | Where-Object { $_.NonRemovable } | ForEach-Object { $_.DisplayName }
+)
 $NonRemovables = $NonRemovables | Sort-Object -Unique
 
 if ($NonRemovables -eq $null ) {
@@ -224,9 +227,30 @@ Function dotInclude() {
 dotInclude 'custom-lists.ps1'
 
 #convert to regular expression to allow for the super-useful -match operator
-$global:BloatwareRegex = $global:Bloatware -join '|'
-$global:WhiteListedAppsRegex = $global:WhiteListedApps -join '|'
+$global:BloatwareRegex = ConvertTo-AppListPattern $global:Bloatware
+$global:WhiteListedAppsRegex = ConvertTo-AppListPattern $global:WhiteListedApps
 
+Function FixWhitelistedApps {
+    $WhitelistedAppsToFix = @(
+        "Microsoft.WindowsCalculator"
+        "Microsoft.WindowsStore"
+        "Microsoft.Windows.Photos"
+        "Microsoft.ScreenSketch"
+        "Microsoft.WindowsCamera"
+    )
+    ForEach ($App in $WhitelistedAppsToFix) {
+        If (!(Get-AppxPackage -Name $App)) {
+            Get-AppxPackage -AllUsers -Name $App | ForEach-Object {
+                if ($_.InstallLocation) {
+                    $Manifest = Join-Path $_.InstallLocation 'AppXManifest.xml'
+                    if (Test-Path -LiteralPath $Manifest -PathType Leaf) {
+                        Add-AppxPackage -DisableDevelopmentMode -Register $Manifest
+                    }
+                }
+            }
+        }
+    }
+}
 
 # This form was created using POSHGUI.com  a free online gui designer for PowerShell
 Add-Type -AssemblyName System.Windows.Forms
@@ -239,7 +263,7 @@ $Form.FormBorderStyle            = 'FixedSingle'
 $Form.MinimizeBox                = $false
 $Form.MaximizeBox                = $false
 $Form.ShowIcon                   = $false
-$Form.text                       = "Windows10Debloater"
+$Form.text                       = "Windows Debloater Revamped"
 $Form.TopMost                    = $false
 $Form.BackColor                  = [System.Drawing.ColorTranslator]::FromHtml("#252525")
 
@@ -533,7 +557,7 @@ Start-Transcript -OutputDirectory "${DebloatFolder}"
 Write-Output "Running safety checks and creating System Restore Point. Please wait..."
 If (Get-Command Run-SafetyChecks -ErrorAction SilentlyContinue) {
     Try {
-        Run-SafetyChecks -Description "Before using W10DebloaterGUI.ps1"
+        Run-SafetyChecks -Description "Before Windows Debloater Revamped GUI"
     } Catch {
         Log-Error -Message "Safety checks failed: $($_.Exception.Message)" -Source "Windows10DebloaterGUI.ps1"
         Exit
@@ -630,27 +654,10 @@ $CustomizeBlacklist.Add_Click( {
                 #Over-ride the white/blacklist with the newly saved custom list
                 dotInclude custom-lists.ps1
 
-                # Escape each app name to prevent dots and special characters from causing partial matches
-                $global:BloatwareRegex = ($global:Bloatware | ForEach-Object { [regex]::Escape($_) }) -join '|'
-                $global:WhiteListedAppsRegex = ($global:WhiteListedApps | ForEach-Object { [regex]::Escape($_) }) -join '|'
+                # Use the same matching rules as startup.
+                $global:BloatwareRegex = ConvertTo-AppListPattern $global:Bloatware
+                $global:WhiteListedAppsRegex = ConvertTo-AppListPattern $global:WhiteListedApps
             })
-
-        Function FixWhitelistedApps {
-            $WhitelistedAppsToFix = @(
-                "Microsoft.WindowsCalculator"
-                "Microsoft.WindowsStore"
-                "Microsoft.Windows.Photos"
-                "Microsoft.ScreenSketch"
-                "Microsoft.WindowsCamera"
-            )
-            ForEach ($App in $WhitelistedAppsToFix) {
-                # Check if it's missing or needs re-registering
-                $Pkg = Get-AppxPackage -AllUsers -Name $App
-                If ($Pkg) {
-                    $Pkg | ForEach { Add-AppxPackage -DisableDevelopmentMode -Register "$($_.InstallLocation)\AppXManifest.xml" -ErrorAction SilentlyContinue }
-                }
-            }
-        }
 
         $CustomizeForm.ClientSize       = New-Object System.Drawing.Point(580,610)
 
@@ -689,7 +696,7 @@ $CustomizeBlacklist.Add_Click( {
             $Checkbox.Autosize = 1;
             $Checkbox.Checked = $checked
             $Checkbox.Enabled = $enabled
-            $CheckBox.AutoCheck = $true
+            $CheckBox.AutoCheck = $autocheck
             $ListPanel.controls.AddRange(@($CheckBox))
         }
 
@@ -701,61 +708,43 @@ $CustomizeBlacklist.Add_Click( {
 
         ForEach ($item in $NonRemovables) {
             $string = ""
-            if ( $null -notmatch $global:BloatwareRegex -and $item -cmatch $global:BloatwareRegex ) { $string += " ConflictBlacklist " }
-            if ( $null -notmatch $global:WhiteListedAppsRegex -and $item -cmatch $global:WhiteListedAppsRegex ) { $string += " ConflictWhitelist" }
-            if ( $null -notmatch $Installed -and $Installed -cmatch $item) { $string += "Installed" }
-            if ( $null -notmatch $AllUsers -and $AllUsers -cmatch $item) { $string += " AllUsers" }
-            if ( $null -notmatch $Online -and $Online -cmatch $item) { $string += " Online" }
+            if ( $item -match $global:BloatwareRegex ) { $string += " ConflictBlacklist " }
+            if ( $item -match $global:WhiteListedAppsRegex ) { $string += " ConflictWhitelist" }
+            if ( $Installed -contains $item) { $string += "Installed" }
+            if ( $AllUsers -contains $item) { $string += " AllUsers" }
+            if ( $Online -contains $item) { $string += " Online" }
             $string += "  Non-Removable"
-            AddAppToCustomizeForm $checkboxCounter $item $true $false $true $string
+            AddAppToCustomizeForm $checkboxCounter $item $false $false $false $string
             ++$checkboxCounter
         }
         ForEach ( $item in $global:WhiteListedApps ) {
             $string = ""
-            if ( $null -notmatch $NonRemovables -and $NonRemovables -cmatch $item ) { $string += " Conflict NonRemovables " }
-            if ( $null -notmatch $global:BloatwareRegex -and $item -cmatch $global:BloatwareRegex ) { $string += " ConflictBlacklist " }
-            if ( $null -notmatch $Installed -and $Installed -cmatch $item) { $string += "Installed" }
-            if ( $null -notmatch $AllUsers -and $AllUsers -cmatch $item) { $string += " AllUsers" }
-            if ( $null -notmatch $Online -and $Online -cmatch $item) { $string += " Online" }
+            if ( $NonRemovables -contains $item ) { continue }
+            if ( $item -match $global:BloatwareRegex ) { $string += " ConflictBlacklist " }
+            if ( $Installed -contains $item) { $string += "Installed" }
+            if ( $AllUsers -contains $item) { $string += " AllUsers" }
+            if ( $Online -contains $item) { $string += " Online" }
             AddAppToCustomizeForm $checkboxCounter $item $true $false $true $string
             ++$checkboxCounter
         }
         ForEach ( $item in $global:Bloatware ) {
             $string = ""
-            if ( $null -notmatch $NonRemovables -and $NonRemovables -cmatch $item ) { $string += " Conflict NonRemovables " }
-            if ( $null -notmatch $global:WhiteListedAppsRegex -and $item -cmatch $global:WhiteListedAppsRegex ) { $string += " Conflict Whitelist " }
-            if ( $null -notmatch $Installed -and $Installed -cmatch $item) { $string += "Installed" }
-            if ( $null -notmatch $AllUsers -and $AllUsers -cmatch $item) { $string += " AllUsers" }
-            if ( $null -notmatch $Online -and $Online -cmatch $item) { $string += " Online" }
+            if ( $NonRemovables -contains $item ) { continue }
+            if ( $item -match $global:WhiteListedAppsRegex ) { $string += " Conflict Whitelist " }
+            if ( $Installed -contains $item) { $string += "Installed" }
+            if ( $AllUsers -contains $item) { $string += " AllUsers" }
+            if ( $Online -contains $item) { $string += " Online" }
             AddAppToCustomizeForm $checkboxCounter $item $true $true $true $string
             ++$checkboxCounter
         }
-        ForEach ( $item in $AllUsers ) {
-            $string = "NEW   AllUsers"
-            if ( $null -notmatch $NonRemovables -and $NonRemovables -cmatch $item ) { continue }
-            if ( $null -notmatch $global:WhiteListedAppsRegex -and $item -cmatch $global:WhiteListedAppsRegex ) { continue }
-            if ( $null -notmatch $global:BloatwareRegex -and $item -cmatch $global:BloatwareRegex ) { continue }
-            if ( $null -notmatch $Online -and $Online -cmatch $item) { $string += " Online" }
-            # Changed to default to $false (unchecked) to protect user-installed store apps
-            AddAppToCustomizeForm $checkboxCounter $item $true $false $true $string
-            ++$checkboxCounter
-        }
-        ForEach ( $item in $Installed ) {
-            $string = "NEW   Installed"
-            if ( $null -notmatch $NonRemovables -and $NonRemovables -cmatch $item ) { continue }
-            if ( $null -notmatch $global:WhiteListedAppsRegex -and $item -cmatch $global:WhiteListedAppsRegex ) { continue }
-            if ( $null -notmatch $global:BloatwareRegex -and $item -cmatch $global:BloatwareRegex ) { continue }
-            if ( $null -notmatch $Online -and $Online -cmatch $item) { $string += " Online" }
-            # Changed to default to $false (unchecked) to protect user-installed store apps
-            AddAppToCustomizeForm $checkboxCounter $item $true $false $true $string
-            ++$checkboxCounter
-        }
-        ForEach ( $item in $Online ) {
-            $string = "NEW   Online "
-            if ( $null -notmatch $NonRemovables -and $NonRemovables -cmatch $item ) { continue }
-            if ( $null -notmatch $global:WhiteListedAppsRegex -and $item -cmatch $global:WhiteListedAppsRegex ) { continue }
-            if ( $null -notmatch $global:BloatwareRegex -and $item -cmatch $global:BloatwareRegex ) { continue }
-            if ( $null -notmatch $AllUsers -and $AllUsers -cmatch $item) { continue }
+        ForEach ( $item in ($Installed + $AllUsers + $Online | Sort-Object -Unique) ) {
+            $string = ""
+            if ( $NonRemovables -contains $item ) { continue }
+            if ( $item -match $global:WhiteListedAppsRegex ) { continue }
+            if ( $item -match $global:BloatwareRegex ) { continue }
+            if ( $Installed -contains $item ) { $string += "Installed" }
+            if ( $AllUsers -contains $item ) { $string += " AllUsers" }
+            if ( $Online -contains $item) { $string += " Online" }
             # Changed to default to $false (unchecked) to protect user-installed store apps
             AddAppToCustomizeForm $checkboxCounter $item $true $false $true $string
             ++$checkboxCounter
@@ -771,11 +760,11 @@ $RemoveBlacklistedBloatware.Add_Click( {
             Write-Host "--- This may take a while - please be patient ---"
             
             # Use safety filters even for custom lists to protect whitelisted apps
-            Get-AppxPackage | Where-Object { ($_.Name -cmatch $global:BloatwareRegex) -and !($_.Name -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.Name) } | Remove-AppxPackage
+            Get-AppxPackage | Where-Object { ($_.Name -match $global:BloatwareRegex) -and !($_.Name -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.Name) } | Remove-AppxPackage
             Write-Host "...now starting the silent ProvisionedPackage removal..."
-            Get-AppxProvisionedPackage -Online | Where-Object { ($_.DisplayName -cmatch $global:BloatwareRegex) -and !($_.DisplayName -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.DisplayName) } | Remove-AppxProvisionedPackage -Online
+            Get-AppxProvisionedPackage -Online | Where-Object { ($_.DisplayName -match $global:BloatwareRegex) -and !($_.DisplayName -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.DisplayName) } | Remove-AppxProvisionedPackage -Online
             Write-Host "...and the final cleanup..."
-            Get-AppxPackage -AllUsers | Where-Object { ($_.Name -cmatch $global:BloatwareRegex) -and !($_.Name -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.Name) } | Remove-AppxPackage
+            Get-AppxPackage -AllUsers | Where-Object { ($_.Name -match $global:BloatwareRegex) -and !($_.Name -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.Name) } | Remove-AppxPackage
         }
         Write-Host "`n`n`n`n`n`n`n`n`n`n`n`n`n`n`n`n`nRemoving blocklisted Bloatware.`n"
         DebloatBlacklist
@@ -823,9 +812,9 @@ $RemoveAllBloatware.Add_Click( {
 
         Function DebloatAll {
             #Removes AppxPackages
-            Get-AppxPackage | Where { !($_.Name -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.Name) } | Remove-AppxPackage
-            Get-AppxProvisionedPackage -Online | Where { !($_.DisplayName -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.DisplayName) } | Remove-AppxProvisionedPackage -Online
-            Get-AppxPackage -AllUsers | Where { !($_.Name -cmatch $global:WhiteListedAppsRegex) -and !($NonRemovables -cmatch $_.Name) } | Remove-AppxPackage
+            Get-AppxPackage | Where { !($_.Name -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.Name) } | Remove-AppxPackage
+            Get-AppxProvisionedPackage -Online | Where { !($_.DisplayName -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.DisplayName) } | Remove-AppxProvisionedPackage -Online
+            Get-AppxPackage -AllUsers | Where { !($_.Name -match $global:WhiteListedAppsRegex) -and ($NonRemovables -notcontains $_.Name) } | Remove-AppxPackage
         }
   
         #Creates a PSDrive to be able to access the 'HKCR' tree
@@ -1006,8 +995,9 @@ $RemoveAllBloatware.Add_Click( {
         FixWhitelistedApps
         Write-Host "Stopping telemetry, disabling unneccessary scheduled tasks, and preventing bloatware from returning."
         Protect-Privacy
-        Write-Host "Unpinning tiles from the Start Menu."
-        UnpinStart
+        if ($UnpinStartMenuTiles.Enabled) {
+            UnpinStart
+        }
         Write-Host "Setting the 'InstallService' Windows service back to 'Started' and the Startup Type 'Automatic'."
         CheckDMWService
         CheckInstallService
@@ -1402,6 +1392,7 @@ $RemoveRegkeys.Add_Click( {
         }
         Write-Host "Additional bloatware keys have been removed!"
     })
+$UnpinStartMenuTiles.Enabled = Test-LegacyStartMenu
 $UnpinStartMenuTiles.Add_Click( {
         #https://superuser.com/questions/1068382/how-to-remove-all-the-tiles-in-the-windows-10-start-menu
         #Unpins all tiles from the Start Menu

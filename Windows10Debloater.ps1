@@ -113,11 +113,12 @@ Function DebloatBlacklist {
         "*Speed Test*"
         "*Dolby*"
 
-        #Modern bloatware (added in newer Windows 10 builds)
+        #Bundled apps on newer Windows releases
         "*Clipchamp.Clipchamp*"
         "*Microsoft.Todos*"
         "*Microsoft.PowerAutomateDesktop*"
         "*MicrosoftTeams*"
+        "Microsoft.Copilot"
         "*Microsoft.549981C3F5F10*"
         "*Disney*"
         "*SpotifyAB.SpotifyMusic*"
@@ -681,9 +682,9 @@ Function EnableWindowsUpdate {
 $Button = [Windows.MessageBoxButton]::YesNoCancel
 $ErrorIco = [Windows.MessageBoxImage]::Error
 $Warn = [Windows.MessageBoxImage]::Warning
-$Ask = 'The following will allow you to either Debloat Windows 10 or to revert changes made after Debloating Windows 10.
+$Ask = 'Windows Debloater Revamped can debloat Windows or revert selected changes.
 
-        Select "Yes" to Debloat Windows 10
+        Select "Yes" to debloat Windows
 
         Select "No" to Revert changes made by this script
         
@@ -814,16 +815,17 @@ Switch ($Prompt1) {
                 Write-Host "You have chosen to skip removing OneDrive from your machine."
             }
         }
-        #Prompt asking if you'd like to unpin all start items
-        $Prompt5 = [Windows.MessageBox]::Show($Unpin, "Unpin", $Button, $ErrorIco) 
-        Switch ($Prompt5) {
-            Yes {
-                UnpinStart
-                Write-Host "Start Apps unpinned."
-            }
-            No {
-                Write-Host "Apps will remain pinned to the start menu."
-
+        if (Test-LegacyStartMenu) {
+            #Prompt asking if you'd like to unpin all start items
+            $Prompt5 = [Windows.MessageBox]::Show($Unpin, "Unpin", $Button, $ErrorIco)
+            Switch ($Prompt5) {
+                Yes {
+                    UnpinStart
+                    Write-Host "Start Apps unpinned."
+                }
+                No {
+                    Write-Host "Apps will remain pinned to the start menu."
+                }
             }
         }
         #Prompt asking if you want to install .NET

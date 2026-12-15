@@ -1,4 +1,4 @@
-# Windows 10 Debloater Revamped
+# Windows Debloater Revamped
 
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1-1f425f?style=flat-square&logo=powershell)](https://microsoft.com/PowerShell)
 [![Windows targets](https://img.shields.io/badge/Windows-10%20(22H2)%20%2F%2011-0078d4?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
@@ -7,9 +7,9 @@
 [![GitHub forks](https://img.shields.io/github/forks/Prathewsh/Windows10Debloater?style=flat-square)](https://github.com/Prathewsh/Windows10Debloater/network)
 
 
-PowerShell scripts for removing bundled apps and changing Windows privacy and desktop settings, based on [Sycnex/Windows10Debloater](https://github.com/Sycnex/Windows10Debloater).
+PowerShell scripts for removing bundled apps and changing privacy and desktop settings on Windows 10 and Windows 11, based on [Sycnex/Windows10Debloater](https://github.com/Sycnex/Windows10Debloater).
 
-Use **Windows PowerShell 5.1 as Administrator**. The scripts target Windows 10 and recognize Windows 11, but compatibility with every build is not verified. Some registry tweaks, app names, and Start menu operations are specific to older Windows releases. PowerShell 7 and non-Windows hosts are not supported execution environments.
+Use **Windows PowerShell 5.1 as Administrator**. The scripts target Windows 10 and Windows 11. App availability and registry tweaks vary by build and edition. The legacy Start menu tile actions are limited to Windows 10. App removal on recent Windows 11 builds, including 26H2, still needs end-to-end testing. See [Microsoft’s Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information). PowerShell 7 and non-Windows hosts are not supported execution environments.
 
 ## Getting started
 
@@ -34,7 +34,7 @@ Keep `StabilityFunctions.ps1` beside the three main scripts. They stop if this d
 | `Windows10SysPrepDebloater.ps1` | Switch-driven operations; safety checks can still prompt. It is not an unattended deployment tool. |
 | `Individual Scripts/` | Standalone legacy snippets. Most do not run shared safety checks; inspect each before use. Some have no `.ps1` extension. |
 
-Start with the GUI customization controls and inspect the app selection. Broad removal uses protection lists; it is more aggressive than removing listed bloatware. The actual package lists in the scripts are the source of truth and differ between entry points.
+Start with the GUI customization controls and inspect the app selection. The default GUI and interactive blocklists include the standalone Microsoft Copilot app when its Appx package is present. Broad removal uses protection lists; it is more aggressive than removing listed bloatware. The actual package lists in the scripts are the source of truth and differ between entry points.
 
 ### SysPrep switches
 
